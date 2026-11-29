@@ -2,7 +2,7 @@ ARG OPENCLAW_VERSION=2026.11.12
 ARG RELEASE_VERSION=2026.11.12
 
 # Stage 1: Get Lagoon commons tools
-FROM uselagoon/commons:26.11.4@sha256:308a7a2c459404ef26abb6e2667a41913022327996c0bbb76755b1a435b74a6e AS commons
+FROM uselagoon/commons:26.11.6@sha256:c162652ab0e8f8750a261ce4fa6f99323ea71c70f67641eed2814c2cb27f6502 AS commons
 
 # Stage 2: Build the runtime image from the official OpenClaw image
 FROM ghcr.io/openclaw/openclaw:${OPENCLAW_VERSION}-browser
