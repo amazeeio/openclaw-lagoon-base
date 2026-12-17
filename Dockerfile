@@ -53,6 +53,12 @@ COPY .lagoon/fix-claw-permissions /bin/fix-claw-permissions
 RUN chmod +x /bin/fix-permissions /bin/fix-claw-permissions /lagoon/entrypoints.sh /lagoon/polydock_claim.sh /lagoon/polydock_post_deploy.sh && \
     fix-permissions /home
 
+# OpenClaw 2026.12.10+ refuses state/temp dirs below a group-writable directory
+# that has no sticky bit. Keep g+w for Lagoon's uid 10000 / gid 0 model and add
+# the sticky bit. The root of the volume mounted at /home/.openclaw needs the
+# same bit, but that can only be set on the volume itself.
+RUN chmod +t /home
+
 COPY .lagoon/00-gateway-port-proxy.sh /lagoon/entrypoints/00-gateway-port-proxy.sh
 COPY .lagoon/gateway-port-proxy.js /lagoon/gateway-port-proxy.js
 COPY .lagoon/05-ssh-key.sh /lagoon/entrypoints/05-ssh-key.sh
