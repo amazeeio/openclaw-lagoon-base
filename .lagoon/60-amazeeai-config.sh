@@ -37,9 +37,15 @@ case "$FS_TYPE" in
   *)
     if command -v sqlite3 >/dev/null 2>&1; then
       echo "[amazeeai-config] Block storage (${FS_TYPE}); ensuring SQLite WAL journal mode..."
-      find "${OPENCLAW_STATE_DIR:-/home/.openclaw}" -name '*.sqlite' -not -path '*/npm/*' 2>/dev/null | while read -r db; do
+      find "${OPENCLAW_STATE_DIR:-/home/.openclaw}" -name '*.sqlite' -not -path '*/npm/*' -not -path '*/client/credentials.sqlite' 2>/dev/null | while read -r db; do
         sqlite3 "$db" "PRAGMA journal_mode=WAL;" >/dev/null 2>&1 || true
       done
+      # OpenClaw 2026.12+ refuses to start unless its client credential store is in
+      # DELETE mode. Earlier images switched it to WAL here, so switch it back.
+      creds="${OPENCLAW_STATE_DIR:-/home/.openclaw}/client/credentials.sqlite"
+      if [ -f "$creds" ]; then
+        sqlite3 "$creds" "PRAGMA journal_mode=DELETE;" >/dev/null 2>&1 || true
+      fi
     fi
     ;;
 esac
@@ -1233,8 +1239,14 @@ fi
 # gateway restart.
 # ============================================================
 seed_default_plugins() {
-  projects_dir="/home/.openclaw/npm/projects"
-  seed_projects="${OPENCLAW_SEED_DIR:-/lagoon/seed-openclaw}/npm/projects"
+  # `openclaw plugins install` writes to extensions/<id> since 2026.12 and to
+  # npm/projects/<name>-<hash> before that. Seed whichever layout the image has.
+  seed_layout="npm/projects"
+  if [ -d "${OPENCLAW_SEED_DIR:-/lagoon/seed-openclaw}/extensions" ]; then
+    seed_layout="extensions"
+  fi
+  projects_dir="/home/.openclaw/$seed_layout"
+  seed_projects="${OPENCLAW_SEED_DIR:-/lagoon/seed-openclaw}/$seed_layout"
 
   # Copy the image-baked default plugins onto the volume. `cp -RP` recurses but
   # never dereferences symlinks, so the openclaw -> /app peer symlink is copied as
@@ -1250,6 +1262,17 @@ seed_default_plugins() {
       [ -d "$src" ] || continue
       name=$(basename "$src")
       dest="$projects_dir/$name"
+      if [ "$seed_layout" = "extensions" ]; then
+        # OpenClaw tracks plugins from older volumes in npm/projects, and doctor
+        # upgrades them there. That copy also wins over extensions/ (duplicate
+        # plugin id), so only seed plugins the volume does not already have.
+        pkg=$(jq -r '.name // empty' "$src/package.json" 2>/dev/null || true)
+        managed=""
+        for project in "/home/.openclaw/npm/projects/openclaw-${pkg##*/}-"*; do
+          if [ -n "$pkg" ] && [ -d "$project/node_modules/$pkg" ]; then managed=1; fi
+        done
+        [ -z "$managed" ] || continue
+      fi
       if [ ! -d "$dest" ] || [ "$OLD_VER" != "$CURRENT_VER" ]; then
         echo "[amazeeai-config] Seeding plugin project $name from image (core $OLD_VER -> $CURRENT_VER)"
         rm -rf "$dest"
