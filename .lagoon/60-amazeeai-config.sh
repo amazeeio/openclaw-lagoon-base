@@ -16,6 +16,15 @@ if [ -d "/home/.openclaw" ]; then
   chmod 700 /home/.openclaw 2>/dev/null || true
 fi
 
+# Kubernetes (fsGroup) adds group access to existing files when a new pod mounts
+# the volume. OpenClaw 2026.12+ refuses to start if its private stores, such as
+# control/services.sqlite, are accessible to group or others, so restore them.
+for private_dir in client control state; do
+  if [ -d "/home/.openclaw/$private_dir" ]; then
+    chmod -R go-rwx "/home/.openclaw/$private_dir" 2>/dev/null || true
+  fi
+done
+
 # Clear stale SQLite WAL/SHM lock sidecars left by a previous pod on NFS/EFS
 # so RollingUpdate deployments don't deadlock. Never delete the DB itself: it
 # is OpenClaw's canonical runtime store (cron jobs, device pairings, exec
